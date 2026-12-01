@@ -86,5 +86,6 @@ optimized vectors should record the Julia version it was made with.
 VMC is stochastic at roughly the 0.1 % level, so a parameter is not meaningful to
 more digits than that, and small differences between optimizations of different
 systems, or across a code change, are not evidence of anything. The moves of code
-into this package kept the arithmetic and the order of the random draws, and the
-vectors Pigsfli had cached re-prime bit for bit.
+into this package kept the arithmetic and the order of the random draws: re-priming
+each of Pigsfli's 68 cached trial states from the same input gives the same bits
+before and after the move.
