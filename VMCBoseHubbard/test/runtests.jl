@@ -10,4 +10,7 @@ using Test, VMCBoseHubbard, LinearAlgebra, Random
     @testset "Trust-region driver" begin
         include("test_trust_region.jl")
     end
+    @testset "Hamiltonian interface and the general sampler" begin
+        include("test_hamiltonian.jl")
+    end
 end

@@ -9,10 +9,14 @@ using SpecialFunctions, LogExpFunctions
 # ── Source files ──────────────────────────────────────────────
 include("lattice/lattice.jl")
 include("system/system.jl")
+include("system/hamiltonian.jl")
+include("lattice/coupling_shells.jl")
 include("wavefunction/wavefunction.jl")
 include("MC/moves.jl")
 include("MC/MC_integration.jl")
+include("MC/hamiltonian_MC.jl")
 include("measurements/measurements.jl")
+include("measurements/exact.jl")
 include("optimizer/reporting.jl")
 include("optimizer/gradient_descent.jl")
 include("optimizer/trust_region.jl")
@@ -23,6 +27,8 @@ export AbstractLattice, GeneralLattice, Lattice1D, Lattice2D
 
 # System
 export System, hop_amplitude
+export AbstractHamiltonian, HamiltonianSystem, BoseHubbardHamiltonian
+export coupling_pair_shells
 
 # Wavefunction
 export GutzwillerWavefunction, JastrowWavefunction
@@ -30,6 +36,9 @@ export GutzwillerWavefunction, JastrowWavefunction
 # MC
 export MC_integration
 export VMCResults
+
+# Exact references (small systems)
+export fock_basis, exact_hamiltonian, exact_vmc
 
 # Optimizer
 export optimize_SR
