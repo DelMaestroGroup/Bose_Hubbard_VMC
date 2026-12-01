@@ -103,6 +103,18 @@ step_tol       : OPTIONAL Fubini–Study step-length cap; default Inf leaves the
 min_iters      : minimum iterations before convergence is checked
 patience       : consecutive convergence hits required to stop
 max_iters      : hard iteration cap
+verbose        : print the per-iteration block (default true, as before)
+progress       : draw MC_integration's progress bar (default true, as before)
+callback       : an optional progress callback; it receives a NamedTuple per
+                 event (:start, :iteration, :summary), see optimizer/reporting.jl.
+                 VMCConsoleReporter() prints them as one line per iteration.
+
+Returns the NamedTuple (wavefunction, history, converged). Destructuring the old
+way, `wf, history = optimize_SR(...)`, still works. Each history entry carries the
+acceptance ratio of its measurement. `converged` is true when the patience test
+was met, false when the iteration budget ran out or a non-finite gradient or
+metric stopped the run. None of verbose, progress or callback changes a number or
+a random draw.
 =#
 function optimize_SR(sys::System,
                      wf::Wavefunction,
@@ -119,13 +131,22 @@ function optimize_SR(sys::System,
                      step_tol        ::Float64 = Inf,    # optional FS step-length cap; Inf ⇒ energy-governed
                      min_iters       ::Int     = 5,
                      patience        ::Int     = 2,
-                     max_iters       ::Int     = 200)
+                     max_iters       ::Int     = 200,
+                     verbose         ::Bool    = true,
+                     progress        ::Bool    = true,
+                     callback                  = nothing)
 
     history          = NamedTuple[]
     prev_E           = nothing
     prev_err         = nothing
     convergence_hits = 0
+    converged        = false
+    stop_reason      = "iteration budget exhausted"
     η_ref            = 0.05     # fixed reference η for convergence diagnostics only
+    name             = wf isa GutzwillerWavefunction ? "Gutzwiller" :
+                       wf isa JastrowWavefunction    ? "Jastrow"    : string(nameof(typeof(wf)))
+
+    _report(callback, (kind=:start, name=name))
 
     for iter in 1:max_iters
 
@@ -134,7 +155,8 @@ function optimize_SR(sys::System,
                                 num_walkers     = num_walkers,
                                 num_MC_steps    = num_MC_steps,
                                 num_equil_steps = num_equil_steps,
-                                block_size      = block_size)
+                                block_size      = block_size,
+                                progress        = progress)
 
         E    = result.mean_energy
         err  = result.sem_energy
@@ -144,6 +166,7 @@ function optimize_SR(sys::System,
 
         if any(!isfinite, g) || any(!isfinite, SE_g) || any(!isfinite, S)
             @warn "Stopping at iteration $iter: non-finite gradient or metric."
+            stop_reason = "non-finite gradient or metric"
             break
         end
 
@@ -192,19 +215,23 @@ function optimize_SR(sys::System,
         end
 
         # ── Progress output ───────────────────────────────────────────────────
-        println("── Iteration $iter ─────────────────────────────")
-        println("  Energy           = $(round(E, digits=8)) ± $(round(err, digits=8))")
-        println("  Gradient norm    = $(round(norm(g), digits=6))")
-        println("  Max SNR          = $(round(maximum(snr), digits=4))")
-        println("  Resolved comps   = $num_resolved / $(length(g))")
-        println("  FS step          = $(round(sr_step, digits=6))  (λ_eff=$(round(λ_eff, sigdigits=3)))")
+        if verbose
+            println("── Iteration $iter ─────────────────────────────")
+            println("  Energy           = $(round(E, digits=8)) ± $(round(err, digits=8))")
+            println("  Gradient norm    = $(round(norm(g), digits=6))")
+            println("  Max SNR          = $(round(maximum(snr), digits=4))")
+            println("  Resolved comps   = $num_resolved / $(length(g))")
+            println("  FS step          = $(round(sr_step, digits=6))  (λ_eff=$(round(λ_eff, sigdigits=3)))")
 
-        if prev_E !== nothing
-            ΔE     = abs(E - prev_E)
-            ΔE_err = sqrt(err^2 + prev_err^2)
-            println("  |ΔE|             = $(round(ΔE, digits=8))")
-            println("  σ(ΔE)           = $(round(ΔE_err, digits=8))")
+            if prev_E !== nothing
+                ΔE     = abs(E - prev_E)
+                ΔE_err = sqrt(err^2 + prev_err^2)
+                println("  |ΔE|             = $(round(ΔE, digits=8))")
+                println("  σ(ΔE)           = $(round(ΔE_err, digits=8))")
+            end
         end
+        _report(callback, (kind=:iteration, iter=iter, energy=E, sem=err, fs_step=sr_step,
+                           acceptance=result.acceptance_ratio, label=""))
 
         push!(history, (
             wavefunction   = flatten_params(wf),
@@ -214,7 +241,8 @@ function optimize_SR(sys::System,
             snr            = copy(snr),
             predicted_drop = predicted_drop,
             rms_step       = rms_step,
-            sr_step        = sr_step
+            sr_step        = sr_step,
+            acceptance     = result.acceptance_ratio
         ))
 
         # ── Convergence test ──────────────────────────────────────────────────
@@ -227,16 +255,19 @@ function optimize_SR(sys::System,
 
         if converged_now
             convergence_hits += 1
-            println("  Convergence candidate: $convergence_hits / $patience")
+            verbose && println("  Convergence candidate: $convergence_hits / $patience")
         else
             convergence_hits = 0
         end
 
         if convergence_hits >= patience
-            println("Converged at iteration $iter.")
-            println("  gradient_zero     = ", gradient_zero)
-            println("  energy_unresolved = ", energy_unresolved)
-            println("  step_small        = ", step_small)
+            if verbose
+                println("Converged at iteration $iter.")
+                println("  gradient_zero     = ", gradient_zero)
+                println("  energy_unresolved = ", energy_unresolved)
+                println("  step_small        = ", step_small)
+            end
+            converged = true
             wf = unflatten_params(flatten_params(wf) .- Δv, wf, n_max)
             break
         end
@@ -248,5 +279,12 @@ function optimize_SR(sys::System,
         η       *= 0.998
     end
 
-    return wf, history
+    params = flatten_params(wf)
+    _report(callback, (kind=:summary, name=name, converged=converged,
+                       energy=isempty(history) ? NaN : history[end].energy,
+                       iterations=length(history), rejects=0,
+                       acceptance=isempty(history) ? nothing : history[end].acceptance,
+                       reason=stop_reason, param_name=wf isa GutzwillerWavefunction ? "κ" : "v",
+                       params=length(params) == 1 ? params[1] : params))
+    return (wavefunction=wf, history=history, converged=converged)
 end

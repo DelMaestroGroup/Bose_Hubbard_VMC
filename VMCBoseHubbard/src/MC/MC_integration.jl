@@ -64,6 +64,7 @@ end
 Performs canonical-ensemble MC for a Gutzwiller wavefunction.
 Measurements begin after num_equil_steps to allow the walkers to thermalize.
 Blocking is used throughout to obtain SEMs that account for autocorrelation.
+`progress = false` hides the progress bar (it draws no random numbers either way).
 =#
 function MC_integration(sys::System,
                         wf::GutzwillerWavefunction,
@@ -71,7 +72,8 @@ function MC_integration(sys::System,
                         num_walkers     ::Int = 200,
                         num_MC_steps    ::Int = 30000,
                         num_equil_steps ::Int = 5000,
-                        block_size      ::Int = 200)
+                        block_size      ::Int = 200,
+                        progress        ::Bool = true)
 
     L = length(sys.lattice.neighbors)
     N = sys.N
@@ -93,7 +95,7 @@ function MC_integration(sys::System,
     num_samples = 0;  num_accepted_moves = 0;  num_failed_moves = 0
 
     # ── Monte Carlo loop ──────────────────────────────────────────────────────
-    @showprogress enabled=true "Running Gutzwiller VMC..." for step in 1:num_MC_steps
+    @showprogress enabled=progress "Running Gutzwiller VMC..." for step in 1:num_MC_steps
         for i in 1:num_walkers
             n = walkers[i]
 
@@ -198,7 +200,8 @@ function MC_integration(sys::System,
                         num_walkers     ::Int = 200,
                         num_MC_steps    ::Int = 30000,
                         num_equil_steps ::Int = 5000,
-                        block_size      ::Int = 200)
+                        block_size      ::Int = 200,
+                        progress        ::Bool = true)
 
     L  = length(sys.lattice.neighbors)
     N  = sys.N
@@ -231,7 +234,7 @@ function MC_integration(sys::System,
     num_samples_used = 0;  num_accepted_moves = 0;  num_failed_moves = 0
 
     # ── Monte Carlo loop ──────────────────────────────────────────────────────
-    @showprogress enabled=true "Running Jastrow VMC..." for step in 1:num_MC_steps
+    @showprogress enabled=progress "Running Jastrow VMC..." for step in 1:num_MC_steps
         for w in walkers
             n    = w.n
 

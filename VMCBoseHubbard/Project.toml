@@ -1,6 +1,6 @@
 name = "VMCBoseHubbard"
 uuid = "f0e91142-85a6-11ee-b9d1-acde48001122"
-authors = ["Will Mallah <wmallah@vols.utk.edu>"]
+authors = ["Will Mallah <wmallah@vols.utk.edu>", "Matthias Thamm", "Liam Jones", "Hatem Barghathi"]
 version = "0.1.0"
 
 [deps]

@@ -13,7 +13,9 @@ include("wavefunction/wavefunction.jl")
 include("MC/moves.jl")
 include("MC/MC_integration.jl")
 include("measurements/measurements.jl")
+include("optimizer/reporting.jl")
 include("optimizer/gradient_descent.jl")
+include("optimizer/trust_region.jl")
 
 # ── Public API ────────────────────────────────────────────────
 # Lattice
@@ -31,5 +33,7 @@ export VMCResults
 
 # Optimizer
 export optimize_SR
+export optimize_trust_region, run_trust_region, vmc_measure, adaptive_trust_default
+export VMCConsoleReporter
 
 end
