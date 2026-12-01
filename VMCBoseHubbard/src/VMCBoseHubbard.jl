@@ -12,9 +12,11 @@ include("system/system.jl")
 include("system/hamiltonian.jl")
 include("lattice/coupling_shells.jl")
 include("wavefunction/wavefunction.jl")
+include("wavefunction/pair_table.jl")
 include("MC/moves.jl")
 include("MC/MC_integration.jl")
 include("MC/hamiltonian_MC.jl")
+include("MC/pair_table_MC.jl")
 include("measurements/measurements.jl")
 include("measurements/exact.jl")
 include("optimizer/reporting.jl")
@@ -31,14 +33,15 @@ export AbstractHamiltonian, HamiltonianSystem, BoseHubbardHamiltonian
 export coupling_pair_shells
 
 # Wavefunction
-export GutzwillerWavefunction, JastrowWavefunction
+export GutzwillerWavefunction, JastrowWavefunction, PairTableJastrowWavefunction
+export PairTableSystem, pair_table_nparams, chain_table_pairs
 
 # MC
 export MC_integration
 export VMCResults
 
 # Exact references (small systems)
-export fock_basis, exact_hamiltonian, exact_vmc
+export fock_basis, exact_hamiltonian, exact_vmc, optimize_exact
 
 # Optimizer
 export optimize_SR

@@ -13,4 +13,7 @@ using Test, VMCBoseHubbard, LinearAlgebra, Random
     @testset "Hamiltonian interface and the general sampler" begin
         include("test_hamiltonian.jl")
     end
+    @testset "Pair-table Jastrow" begin
+        include("test_pair_table.jl")
+    end
 end
