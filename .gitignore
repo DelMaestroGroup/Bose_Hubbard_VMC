@@ -29,11 +29,7 @@ Manifest.toml
 # Analysis files used in benchmarking code
 **/analysis_scripts/**
 
-# Test scrips
-**/test/**
-
-# Documentation
-**/documentation/**
-!documentation/documentation.pdf
+# Documentation build output
+documentation/build/
 # macOS folder metadata
 .DS_Store
