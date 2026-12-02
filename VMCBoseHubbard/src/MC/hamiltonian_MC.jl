@@ -27,12 +27,23 @@
 # the proposal is symmetric on any lattice. (A "random site, then a random neighbour"
 # draw is not symmetric when coordination numbers differ, as on an open boundary.)
 # Each walker carries h_i = Σ_j v[s(i,j)] n_j, the integer shell sums
-# P_k = Σ_{(i,j) in k} n_i n_j and its local energy, all updated only on an accepted
-# move, so a measurement costs O(n_shells²) and a hop ratio O(1).
+# P_k = Σ_{(i,j) in k} n_i n_j, both updated on an accepted move (O(M)), so a hop
+# ratio costs O(1). The local energy, O(number of hops), and the metric's outer
+# product, O(n_shells²), are evaluated only when a walker is measured.
 #
-# THE ERROR BAR. Blocks are `block_size` consecutive steps of ALL walkers. A block of
-# one step per walker is correlated with the next one through single-hop moves and
-# so understates the error.
+# THE STRIDE. A step moves one particle of each walker, so consecutive steps are
+# almost the same configuration and measuring each of them buys little. A walker is
+# measured every `measure_every` steps; the default is a quarter sweep, M ÷ 4 steps
+# for M sites. On honeycomb tori of 32, 72 and 128 sites at n = 1, U/t = 11.5 (an
+# optimized vector, 200 walkers, 30000 steps, 8 seeds each) it cut the time of a
+# measurement 2-, 5.3- and 11-fold against measuring every step, at the same
+# seed-to-seed error of the energy and the gradient. Measuring every step reproduces
+# the earlier sampler's energies digit for digit, but costs more than it did: the
+# local energy is now evaluated at each measurement rather than on each acceptance.
+#
+# THE ERROR BAR. Blocks are `block_size` consecutive steps of ALL walkers, whatever
+# the stride. A block of one step per walker is correlated with the next one through
+# single-hop moves and so understates the error.
 
 # One walker: occupations, h_i = Σ_j v[s(i,j)] n_j, the integer shell sums P_k, and
 # the local energy with its kinetic and diagonal parts.
@@ -139,7 +150,6 @@ function _move!(w::_HamiltonianWalker, sys::HamiltonianSystem, v, s::Int, d::Int
         n[s] -= 1
         n[d] += 1
     end
-    w.E, w.T, w.V = local_energy(sys, v, n, w.h)
     return w
 end
 
@@ -152,10 +162,12 @@ end
 """
     MC_integration(sys::HamiltonianSystem, wf::JastrowWavefunction; num_walkers = 200,
                    num_MC_steps = 30000, num_equil_steps = 5000, block_size = 200,
-                   rng = default_rng()) -> VMCResults
+                   measure_every = max(1, M ÷ 4), rng = default_rng()) -> VMCResults
 
-One VMC measurement of the Jastrow vector `wf.vr` on `sys`. `block_size` counts STEPS
-of all walkers; the error bars come from the scatter of the block means. No density
+One VMC measurement of the Jastrow vector `wf.vr` on `sys`. A step moves one particle
+of every walker. Each walker is measured every `measure_every` steps after the
+equilibration (M is the number of sites). `block_size` counts STEPS of all walkers,
+measured or not; the error bars come from the scatter of the block means. No density
 correlation is measured (those fields are empty).
 """
 function MC_integration(
@@ -165,6 +177,7 @@ function MC_integration(
     num_MC_steps::Int=30000,
     num_equil_steps::Int=5000,
     block_size::Int=200,
+    measure_every::Union{Int,Nothing}=nothing,
     rng::AbstractRNG=Random.default_rng()
 )
     v = wf.vr
@@ -172,6 +185,8 @@ function MC_integration(
     length(v) == K ||
         error("MC_integration: the Jastrow vector has $(length(v)) entries, the shell table $K.")
     M = size(sys.pair_shell, 1)
+    stride = measure_every === nothing ? max(1, M ÷ 4) : measure_every
+    stride >= 1 || throw(ArgumentError("MC_integration: measure_every must be at least 1, got $stride."))
     walkers = [
         _refresh!(
             _HamiltonianWalker(
@@ -210,6 +225,7 @@ function MC_integration(
     tV = 0.0
     nsamp = 0
     in_block = 0
+    measured_in_block = 0
     accepted = 0
     attempted = 0
     O = zeros(K)
@@ -229,26 +245,33 @@ function MC_integration(
             end
         end
         step <= num_equil_steps && continue
-        for w in walkers
-            E = w.E
-            isfinite(E) || continue
-            @inbounds for k = 1:K
-                O[k] = -0.5 * w.P[k]
-            end
-            bE += E
-            bT += w.T
-            bV += w.V
-            @inbounds for k = 1:K
-                bO[k] += O[k]
-                bEO[k] += E * O[k]
-                for l = 1:K
-                    bOO[l, k] += O[l] * O[k]
+        in_block += 1
+        if (step - num_equil_steps) % stride == 0
+            measured_in_block += 1
+            for w in walkers
+                w.E, w.T, w.V = local_energy(sys, v, w.n, w.h)
+                E = w.E
+                isfinite(E) || continue
+                @inbounds for k = 1:K
+                    O[k] = -0.5 * w.P[k]
+                end
+                bE += E
+                bT += w.T
+                bV += w.V
+                @inbounds for k = 1:K
+                    bO[k] += O[k]
+                    bEO[k] += E * O[k]
+                    for l = 1:K
+                        bOO[l, k] += O[l] * O[k]
+                    end
                 end
             end
         end
-        in_block += 1
-        if in_block == block_size
-            c = block_size * num_walkers
+        in_block == block_size || continue
+        # A block closes every `block_size` steps; one that held no measurement (a
+        # stride longer than the block) adds nothing.
+        if measured_in_block > 0
+            c = measured_in_block * num_walkers
             push!(blocks_E, bE / c)
             push!(blocks_T, bT / c)
             push!(blocks_V, bV / c)
@@ -265,12 +288,13 @@ function MC_integration(
             fill!(bO, 0.0)
             fill!(bEO, 0.0)
             fill!(bOO, 0.0)
-            in_block = 0
-            # Re-derive the floating sums from the occupations once per block, so
-            # rounding in the incremental h cannot accumulate over a long run.
-            for w in walkers
-                _jastrow_fields!(w.h, v, ps, w.n)
-            end
+        end
+        in_block = 0
+        measured_in_block = 0
+        # Re-derive the floating sums from the occupations once per block, so
+        # rounding in the incremental h cannot accumulate over a long run.
+        for w in walkers
+            _jastrow_fields!(w.h, v, ps, w.n)
         end
     end
 

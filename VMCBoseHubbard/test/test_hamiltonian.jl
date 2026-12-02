@@ -7,6 +7,8 @@
 #      spectrum matches an independent builder written here from the formula.
 #   2. The sampler agrees with exact enumeration of <psi|H|psi> and of its gradient
 #      (by finite differences, which share no code with the local energy).
+#   2b. A measurement stride (measure_every) keeps the estimates unbiased, a stride
+#       longer than a block still returns a measurement, and a stride of 0 is refused.
 #   3. coupling_pair_shells follows its documented rule.
 #   4. The trust-region driver on a HamiltonianSystem lowers the energy, adaptively,
 #      and is reproducible from its seed.
@@ -127,6 +129,27 @@ end
     rs = MC_integration(System(1.0, 3.0, 5, lat), JastrowWavefunction(v), 5; num_walkers=100,
                         num_MC_steps=6000, num_equil_steps=1000, block_size=100, progress=false)
     @test abs(rs.mean_energy - Ebh) < 5 * rs.sem_energy
+end
+
+@testset "measurement stride" begin
+    H = PairBH(6, 3.0, ring(6), [(i, j, 0.5) for (i, j, _) in ring(6)], 6)
+    lat = Lattice1D(6)
+    sys = HamiltonianSystem(H, 6, Matrix{Int}(lat.pair_shell))
+    v = [0.7, 0.05, -0.1, 0.02]
+    Ee, ge, _ = exact_vmc(sys, v)
+    for st in (1, 3, 6)
+        r = MC_integration(sys, JastrowWavefunction(v); num_walkers=60, num_MC_steps=20000,
+                           num_equil_steps=1000, block_size=200, measure_every=st, rng=Xoshiro(11 + st))
+        @test abs(r.mean_energy - Ee) < 4 * r.sem_energy
+        @test all(abs.(r.gradient .- ge) .< 4.5 .* r.gradient_standard_error)
+        @test r.mean_kinetic + r.mean_potential ≈ r.mean_energy
+    end
+    # The default stride is a quarter sweep; a stride longer than a block leaves some
+    # blocks empty, which add nothing.
+    r = MC_integration(sys, JastrowWavefunction(v); num_walkers=20, num_MC_steps=3000,
+                       num_equil_steps=500, block_size=50, measure_every=120, rng=Xoshiro(5))
+    @test isfinite(r.mean_energy) && r.num_samples == 20 * (2500 ÷ 120)
+    @test_throws ArgumentError MC_integration(sys, JastrowWavefunction(v); measure_every=0)
 end
 
 @testset "coupling_pair_shells: equal couplings share a shell" begin

@@ -194,6 +194,11 @@ $N=16$ and 30–100 s at $N=30$, the upper end with every pair coupled.
 ## Cost
 
 A walker moves one hop per step, and the metric grows as the square of the
-parameter count. The Jastrow optimization on a periodic square is practical up to
-about $6\times6$ sites (20 shells). A shell table merged under the lattice's point
-group would cut the parameter count; it has not been tried.
+parameter count. With the `HamiltonianSystem` sampler and its quarter-sweep
+measurement stride, a cold optimization of the $8\times8$ honeycomb torus (128 sites,
+132 shells) at $n=1$, $U/t=11.5$ took 90 iterations and under 3 minutes on one
+laptop core. Measuring every step, the same optimization took 27 minutes. The number
+of iterations grows with the lattice, because the trust region caps the distance one
+step moves the state and a cold start is farther from the optimum on a larger
+lattice. A start from the $6\times6$ vector, matched by displacement, took 13. A shell table merged under the lattice's point group would cut the parameter
+count; it has not been tried.

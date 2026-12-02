@@ -125,8 +125,9 @@ wavefunction's.
 The gradient needs the log-derivatives. For the Jastrow
 $O_k(n) = \partial_{v_k}\ln\psi = -\tfrac12 P_k(n)$ with
 $P_k = \sum_{(i,j)\in k} n_i n_j$ over ordered pairs. Each walker stores the integer
-sums $P_k$ and updates them on an accepted move, so a measurement costs $O(K^2)$ for
-$K$ shells and a hop ratio $O(1)$.
+sums $P_k$ and the fields $h_i=\sum_j v_{s(i,j)} n_j$, and updates them on an accepted
+move in $O(M)$, so a hop ratio costs $O(1)$. A measurement costs the local energy,
+$O(|\mathcal P|)$, plus the metric's outer product, $O(K^2)$ for $K$ shells.
 
 ## The Proposal
 
@@ -152,6 +153,17 @@ so its scatter understates the error. The defaults are 200 walkers, 30,000 steps
 and 5,000 equilibration steps per measurement. The floating fields are re-derived
 from the occupations once per block, so rounding in the incremental update cannot
 accumulate.
+
+A step moves one particle of each walker, so consecutive steps are nearly the same
+configuration. The `HamiltonianSystem` sampler therefore measures each walker every
+`measure_every` steps, by default a quarter sweep ($M/4$ steps for $M$ sites); the
+blocks still count steps. On honeycomb tori of 32, 72 and 128 sites at $n=1$,
+$U/t=11.5$ (an optimized vector, the default sizes, 8 seeds each) the seed-to-seed
+error of the energy and of the gradient was the same at every stride from 1 to a
+full sweep, while the time of a measurement fell 2-, 5.3- and 11-fold at the quarter
+sweep. At 128 sites the reported error of the energy was about half its seed-to-seed
+scatter (0.057 against 0.104) at every stride, so the blocks there are still
+correlated; the stride does not cause it.
 
 ## Stochastic Reconfiguration
 
